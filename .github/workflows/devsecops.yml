@@ -117,7 +117,7 @@ jobs:
           product-type-name: MyOrganization
           product-name: MiamiOnline
 
-   # ---------- 4. DAST (Анализ работающего приложения) ----------
+  # ---------- 4. DAST (Анализ работающего приложения) ----------
   dast:
     name: DAST (OWASP ZAP)
     runs-on: self-hosted
@@ -129,13 +129,21 @@ jobs:
         run: |
           docker network create ci-network
           docker run -d --name ci-redis --network ci-network redis:7-alpine
-          docker run -d --name ci-app --network ci-network -p 8000:8000 -e REDIS_HOST=ci-redis -e REDIS_PORT=6379 miamionline:${{ github.sha }}
-          Start-Sleep -Seconds 15
+          # Запускаем приложение и добавляем переменную ALLOWED_HOSTS на всякий случай
+          docker run -d --name ci-app --network ci-network -p 8000:8000 -e REDIS_HOST=ci-redis -e REDIS_PORT=6379 -e DJANGO_ALLOWED_HOSTS="*" miamionline:${{ github.sha }}
+          Start-Sleep -Seconds 20
+
+      - name: Debug - Check if app is running
+        run: |
+          Write-Host "Статус контейнеров:"
+          docker ps -a
+          Write-Host "Логи приложения (ci-app):"
+          docker logs ci-app
 
       - name: ZAP Baseline Scan (Direct Docker Run)
         run: |
-          # Добавлен флаг -u root и явные пути для сохранения
-          docker run --rm -u root -v "${{ github.workspace }}:/zap/wrk/:rw" -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://host.docker.internal:8000 -J /zap/wrk/report_json.json -r /zap/wrk/report_html.html
+          # Добавлен флаг --network ci-network и цель http://ci-app:8000
+          docker run --rm -u root --network ci-network -v "${{ github.workspace }}:/zap/wrk/:rw" -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://ci-app:8000 -J /zap/wrk/report_json.json -r /zap/wrk/report_html.html
         continue-on-error: true
 
       - name: Debug - Check ZAP report
