@@ -25,8 +25,14 @@ jobs:
         run: semgrep scan --config=auto --sarif --output=semgrep.sarif .
         continue-on-error: true
 
-      - name: Verify SARIF file
-        run: dir semgrep.sarif
+      - name: Debug - Show current directory and files
+        run: |
+          echo "Current directory:"
+          Get-Location
+          echo "Files in current directory:"
+          Get-ChildItem
+          echo "Search for semgrep.sarif everywhere:"
+          Get-ChildItem -Path . -Filter "semgrep.sarif" -Recurse -ErrorAction SilentlyContinue
 
       - name: Import into DefectDojo
         if: always()
@@ -53,6 +59,15 @@ jobs:
           output: trivy-fs.json
           severity: CRITICAL,HIGH
           exit-code: '0'
+
+      - name: Debug - Show current directory and files
+        run: |
+          echo "Current directory:"
+          Get-Location
+          echo "Files in current directory:"
+          Get-ChildItem
+          echo "Search for trivy-fs.json everywhere:"
+          Get-ChildItem -Path . -Filter "trivy-fs.json" -Recurse -ErrorAction SilentlyContinue
 
       - name: Import into DefectDojo
         if: always()
