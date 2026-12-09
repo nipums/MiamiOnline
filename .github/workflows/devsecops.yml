@@ -125,37 +125,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Start application with Redis
+      - name: Start application with Redis and Postgres
         run: |
           docker network create ci-network
+          # Запускаем Redis
           docker run -d --name ci-redis --network ci-network redis:7-alpine
-          # Запускаем приложение и добавляем переменную ALLOWED_HOSTS на всякий случай
-          docker run -d --name ci-app --network ci-network -p 8000:8000 -e REDIS_HOST=ci-redis -e REDIS_PORT=6379 -e DJANGO_ALLOWED_HOSTS="*" miamionline:${{ github.sha }}
-          Start-Sleep -Seconds 20
+          # Запускаем БД
+          docker run -d --name ci-db --network ci-network -e POSTGRES_PASSWORD=postgres -e POSTGRES_USER=postgres -e POSTGRES_DB=postgres postgres:15-alpine
+          
+          Write-Host "Ждем запуска базы данных (5 секунд)..."
+          Start-Sleep -Seconds 5
+          
+          # Запускаем приложение
+          docker run -d --name ci-app --network ci-network -p 8000:8000 -e REDIS_HOST=ci-redis -e REDIS_PORT=6379 -e DB_HOST=ci-db -e DB_NAME=postgres -e DB_USER=postgres -e DB_PASSWORD=postgres miamionline:${{ github.sha }}
+          Start-Sleep -Seconds 15
 
       - name: Debug - Check if app is running
         run: |
-          Write-Host "Статус контейнеров:"
           docker ps -a
-          Write-Host "Логи приложения (ci-app):"
           docker logs ci-app
 
       - name: ZAP Baseline Scan (Direct Docker Run)
         run: |
-          # Добавлен флаг --network ci-network и цель http://ci-app:8000
           docker run --rm -u root --network ci-network -v "${{ github.workspace }}:/zap/wrk/:rw" -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://ci-app:8000 -J /zap/wrk/report_json.json -r /zap/wrk/report_html.html
         continue-on-error: true
-
-      - name: Debug - Check ZAP report
-        run: |
-          $file = "${{ github.workspace }}\report_json.json"
-          if (Test-Path $file) {
-            $item = Get-Item $file
-            Write-Host "Файл найден! Размер: $($item.Length) байт"
-          } else {
-            Write-Host "Файл не найден!"
-            exit 1
-          }
 
       - name: Import into DefectDojo
         if: always()
@@ -173,4 +166,5 @@ jobs:
         run: |
           docker rm -f ci-app
           docker rm -f ci-redis
+          docker rm -f ci-db
           docker network rm ci-network
