@@ -27,19 +27,19 @@ jobs:
         run: pip install semgrep
 
       - name: Run Semgrep
-        run: |
-          semgrep scan --config auto --json --verbose --output "${{ github.workspace }}/semgrep.json" .
-        continue-on-error: true
+        # Используем конкретные правила Django/Python и убираем continue-on-error, чтобы видеть реальную ошибку
+        run: semgrep scan --config p/django --config p/python --json --output "${{ github.workspace }}\semgrep.json" .
 
-      - name: Debug - Check Semgrep file
+      - name: Check Semgrep file and print first lines
         run: |
           $file = "${{ github.workspace }}\semgrep.json"
           if (Test-Path $file) {
             $item = Get-Item $file
             Write-Host "Файл найден. Размер: $($item.Length) байт"
-          } else {
-            Write-Host "Файл не найден!"
-            exit 1
+            if ($item.Length -gt 0) {
+              Write-Host "Первые 10 строк отчета:"
+              Get-Content $file -TotalCount 10
+            }
           }
 
       - name: Import into DefectDojo
@@ -48,7 +48,7 @@ jobs:
         with:
           defectdojo-url: ${{ secrets.DEFECTDOJO_URL }}
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
-          file: ${{ github.workspace }}/semgrep.json
+          file: ${{ github.workspace }}\semgrep.json
           scan-type: Semgrep JSON Report
 
   # ---------- 2. SCA (Анализ зависимостей) ----------
@@ -58,12 +58,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Trivy via Chocolatey
-        run: choco install trivy -y
+      - name: Download and Extract Trivy
+        run: |
+          Write-Host "Скачиваем Trivy..."
+          Invoke-WebRequest -Uri https://github.com/aquasecurity/trivy/releases/download/v0.58.0/trivy_0.58.0_Windows-64bit.zip -OutFile trivy.zip
+          Expand-Archive -Path trivy.zip -DestinationPath trivy_bin -Force
 
       - name: Run Trivy filesystem scan
         run: |
-          trivy fs --format json --output "${{ github.workspace }}/trivy-fs.json" --severity CRITICAL,HIGH --exit-code 0 .
+          .\trivy_bin\trivy.exe fs --format json --output "${{ github.workspace }}\trivy-fs.json" --severity CRITICAL,HIGH --exit-code 0 .
 
       - name: Debug - Check Trivy file
         run: |
@@ -82,7 +85,7 @@ jobs:
         with:
           defectdojo-url: ${{ secrets.DEFECTDOJO_URL }}
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
-          file: ${{ github.workspace }}/trivy-fs.json
+          file: ${{ github.workspace }}\trivy-fs.json
           scan-type: Trivy Scan
 
   # ---------- 3. SCA (Анализ Docker-образа) ----------
@@ -96,12 +99,14 @@ jobs:
       - name: Build Docker image
         run: docker build -t miamionline:${{ github.sha }} .
 
-      - name: Install Trivy via Chocolatey
-        run: choco install trivy -y
+      - name: Download and Extract Trivy
+        run: |
+          Invoke-WebRequest -Uri https://github.com/aquasecurity/trivy/releases/download/v0.58.0/trivy_0.58.0_Windows-64bit.zip -OutFile trivy.zip
+          Expand-Archive -Path trivy.zip -DestinationPath trivy_bin -Force
 
       - name: Run Trivy image scan
         run: |
-          trivy image --format json --output "${{ github.workspace }}/trivy-image.json" --severity CRITICAL,HIGH --exit-code 0 miamionline:${{ github.sha }}
+          .\trivy_bin\trivy.exe image --format json --output "${{ github.workspace }}\trivy-image.json" --severity CRITICAL,HIGH --exit-code 0 miamionline:${{ github.sha }}
 
       - name: Import into DefectDojo
         if: always()
@@ -109,7 +114,7 @@ jobs:
         with:
           defectdojo-url: ${{ secrets.DEFECTDOJO_URL }}
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
-          file: ${{ github.workspace }}/trivy-image.json
+          file: ${{ github.workspace }}\trivy-image.json
           scan-type: Trivy Scan
 
   # ---------- 4. DAST (Анализ работающего приложения) ----------
