@@ -1,0 +1,136 @@
+name: DevSecOps Pipeline (MiamiOnline)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  # ---------- 1. SAST (Анализ кода) ----------
+  sast:
+    name: SAST (Semgrep)
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Semgrep
+        run: pip install semgrep
+
+      - name: Run Semgrep
+        run: semgrep ci --config=auto --sarif --output=semgrep.sarif
+        continue-on-error: true
+
+      - name: Import into DefectDojo
+        if: always()
+        uses: DefectDojo/defectdojo-action@v1
+        with:
+          defectdojo-url: ${{ secrets.DEFECTDOJO_URL }}
+          api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
+          file: semgrep.sarif
+          scan-type: SARIF
+          fail-on: high
+
+  # ---------- 2. SCA (Анализ зависимостей) ----------
+  sca-dependencies:
+    name: SCA (Trivy fs)
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          format: json
+          output: trivy-fs.json
+          severity: CRITICAL,HIGH
+          exit-code: '0'
+
+      - name: Import into DefectDojo
+        if: always()
+        uses: DefectDojo/defectdojo-action@v1
+        with:
+          defectdojo-url: ${{ secrets.DEFECTDOJO_URL }}
+          api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
+          file: trivy-fs.json
+          scan-type: Trivy Scan
+          fail-on: critical
+
+  # ---------- 3. SCA (Анализ Docker-образа) ----------
+  sca-container:
+    name: SCA (Trivy image)
+    runs-on: self-hosted
+    needs: [sast, sca-dependencies]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build -t miamionline:${{ github.sha }} .
+
+      - name: Trivy image scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: miamionline:${{ github.sha }}
+          format: json
+          output: trivy-image.json
+          severity: CRITICAL,HIGH
+          exit-code: '0'
+
+      - name: Import into DefectDojo
+        if: always()
+        uses: DefectDojo/defectdojo-action@v1
+        with:
+          defectdojo-url: ${{ secrets.DEFECTDOJO_URL }}
+          api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
+          file: trivy-image.json
+          scan-type: Trivy Scan
+          fail-on: critical
+
+  # ---------- 4. DAST (Анализ работающего приложения) ----------
+  dast:
+    name: DAST (OWASP ZAP)
+    runs-on: self-hosted
+    needs: [sca-container]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start application with Redis
+        run: |
+          # Создаем сеть для контейнеров
+          docker network create ci-network
+          # Запускаем Redis
+          docker run -d --name ci-redis --network ci-network redis:7-alpine
+          # Запускаем само приложение (Daphne на 8000 порту)
+          docker run -d --name ci-app --network ci-network -p 8000:8000 -e REDIS_HOST=ci-redis -e REDIS_PORT=6379 miamionline:${{ github.sha }}
+          # Ждем 15 секунд, чтобы все поднялось
+          Start-Sleep -Seconds 15
+
+      - name: ZAP Baseline Scan
+        uses: zaproxy/action-baseline@v0.14.0
+        with:
+          target: 'http://localhost:8000'
+          allow_issue_writing: false
+          fail_action: false
+
+      - name: Import into DefectDojo
+        if: always()
+        uses: DefectDojo/defectdojo-action@v1
+        with:
+          defectdojo-url: ${{ secrets.DEFECTDOJO_URL }}
+          api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
+          file: report_json.json
+          scan-type: ZAP Scan
+          fail-on: high
+
+      - name: Cleanup containers
+        if: always()
+        run: |
+          docker rm -f ci-app
+          docker rm -f ci-redis
+          docker network rm ci-network
