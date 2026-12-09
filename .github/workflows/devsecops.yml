@@ -27,17 +27,14 @@ jobs:
         run: pip install semgrep
 
       - name: Run Semgrep
-        run: semgrep scan --config=auto --sarif --output=semgrep.sarif .
+        # Меняем формат на JSON и добавляем --verbose для диагностики
+        run: semgrep scan --config auto --json --verbose --output "${{ github.workspace }}/semgrep.json" .
         continue-on-error: true
 
-      - name: Debug - Show current directory and files
+      - name: Debug - Check Semgrep file
         run: |
-          echo "Current directory:"
-          Get-Location
-          echo "Files in current directory:"
-          Get-ChildItem
-          echo "Search for semgrep.sarif everywhere:"
-          Get-ChildItem -Path . -Filter "semgrep.sarif" -Recurse -ErrorAction SilentlyContinue
+          echo "Проверяем наличие файла:"
+          Get-Item "${{ github.workspace }}/semgrep.json" | Select-Object Name, Length
 
       - name: Import into DefectDojo
         if: always()
@@ -45,8 +42,8 @@ jobs:
         with:
           defectdojo-url: ${{ secrets.DEFECTDOJO_URL }}
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
-          file: semgrep.sarif
-          scan-type: SARIF
+          file: ${{ github.workspace }}/semgrep.json
+          scan-type: Semgrep JSON Report
 
   # ---------- 2. SCA (Анализ зависимостей) ----------
   sca-dependencies:
@@ -61,18 +58,16 @@ jobs:
           scan-type: fs
           scan-ref: .
           format: json
-          output: trivy-fs.json
+          # Указываем абсолютный путь для сохранения отчета
+          output: ${{ github.workspace }}/trivy-fs.json
           severity: CRITICAL,HIGH
           exit-code: '0'
+          debug: true
 
-      - name: Debug - Show current directory and files
+      - name: Debug - Check Trivy file
         run: |
-          echo "Current directory:"
-          Get-Location
-          echo "Files in current directory:"
-          Get-ChildItem
-          echo "Search for trivy-fs.json everywhere:"
-          Get-ChildItem -Path . -Filter "trivy-fs.json" -Recurse -ErrorAction SilentlyContinue
+          echo "Проверяем наличие файла:"
+          Get-Item "${{ github.workspace }}/trivy-fs.json" | Select-Object Name, Length
 
       - name: Import into DefectDojo
         if: always()
@@ -80,7 +75,7 @@ jobs:
         with:
           defectdojo-url: ${{ secrets.DEFECTDOJO_URL }}
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
-          file: trivy-fs.json
+          file: ${{ github.workspace }}/trivy-fs.json
           scan-type: Trivy Scan
 
   # ---------- 3. SCA (Анализ Docker-образа) ----------
@@ -99,7 +94,7 @@ jobs:
         with:
           image-ref: miamionline:${{ github.sha }}
           format: json
-          output: trivy-image.json
+          output: ${{ github.workspace }}/trivy-image.json
           severity: CRITICAL,HIGH
           exit-code: '0'
 
@@ -109,7 +104,7 @@ jobs:
         with:
           defectdojo-url: ${{ secrets.DEFECTDOJO_URL }}
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
-          file: trivy-image.json
+          file: ${{ github.workspace }}/trivy-image.json
           scan-type: Trivy Scan
 
   # ---------- 4. DAST (Анализ работающего приложения) ----------
