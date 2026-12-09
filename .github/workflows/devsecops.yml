@@ -22,8 +22,11 @@ jobs:
         run: pip install semgrep
 
       - name: Run Semgrep
-        run: semgrep scan --config=auto --sarif --output=semgrep.sarif
+        run: semgrep scan --config=auto --sarif --output=semgrep.sarif .
         continue-on-error: true
+
+      - name: Verify SARIF file
+        run: dir semgrep.sarif
 
       - name: Import into DefectDojo
         if: always()
@@ -42,7 +45,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Trivy filesystem scan
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scan-ref: .
@@ -72,7 +75,7 @@ jobs:
         run: docker build -t miamionline:${{ github.sha }} .
 
       - name: Trivy image scan
-        uses: aquasecurity/trivy-action@0.36.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: miamionline:${{ github.sha }}
           format: json
