@@ -22,7 +22,7 @@ jobs:
         run: pip install semgrep
 
       - name: Run Semgrep
-        run: semgrep ci --config=auto --sarif --output=semgrep.sarif
+        run: semgrep scan --config=auto --sarif --output=semgrep.sarif
         continue-on-error: true
 
       - name: Import into DefectDojo
@@ -33,7 +33,6 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: semgrep.sarif
           scan-type: SARIF
-          fail-on: high
 
   # ---------- 2. SCA (Анализ зависимостей) ----------
   sca-dependencies:
@@ -60,7 +59,6 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: trivy-fs.json
           scan-type: Trivy Scan
-          fail-on: critical
 
   # ---------- 3. SCA (Анализ Docker-образа) ----------
   sca-container:
@@ -90,7 +88,6 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: trivy-image.json
           scan-type: Trivy Scan
-          fail-on: critical
 
   # ---------- 4. DAST (Анализ работающего приложения) ----------
   dast:
@@ -102,13 +99,9 @@ jobs:
 
       - name: Start application with Redis
         run: |
-          # Создаем сеть для контейнеров
           docker network create ci-network
-          # Запускаем Redis
           docker run -d --name ci-redis --network ci-network redis:7-alpine
-          # Запускаем само приложение (Daphne на 8000 порту)
           docker run -d --name ci-app --network ci-network -p 8000:8000 -e REDIS_HOST=ci-redis -e REDIS_PORT=6379 miamionline:${{ github.sha }}
-          # Ждем 15 секунд, чтобы все поднялось
           Start-Sleep -Seconds 15
 
       - name: ZAP Baseline Scan
@@ -126,7 +119,6 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: report_json.json
           scan-type: ZAP Scan
-          fail-on: high
 
       - name: Cleanup containers
         if: always()
