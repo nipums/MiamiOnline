@@ -27,19 +27,14 @@ jobs:
         run: pip install semgrep
 
       - name: Run Semgrep
-        # Используем конкретные правила Django/Python и убираем continue-on-error, чтобы видеть реальную ошибку
         run: semgrep scan --config p/django --config p/python --json --output "${{ github.workspace }}\semgrep.json" .
 
-      - name: Check Semgrep file and print first lines
+      - name: Check Semgrep file
         run: |
           $file = "${{ github.workspace }}\semgrep.json"
           if (Test-Path $file) {
             $item = Get-Item $file
             Write-Host "Файл найден. Размер: $($item.Length) байт"
-            if ($item.Length -gt 0) {
-              Write-Host "Первые 10 строк отчета:"
-              Get-Content $file -TotalCount 10
-            }
           }
 
       - name: Import into DefectDojo
@@ -50,6 +45,8 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: ${{ github.workspace }}\semgrep.json
           scan-type: Semgrep JSON Report
+          product-name: MiamiOnline
+          product-type-name: Educational
 
   # ---------- 2. SCA (Анализ зависимостей) ----------
   sca-dependencies:
@@ -60,8 +57,8 @@ jobs:
 
       - name: Download and Extract Trivy
         run: |
-          Write-Host "Скачиваем Trivy..."
-          Invoke-WebRequest -Uri https://github.com/aquasecurity/trivy/releases/download/v0.58.0/trivy_0.58.0_Windows-64bit.zip -OutFile trivy.zip
+          Write-Host "Скачиваем Trivy v0.69.3..."
+          Invoke-WebRequest -Uri https://github.com/aquasecurity/trivy/releases/download/v0.69.3/trivy_0.69.3_windows-64bit.zip -OutFile trivy.zip
           Expand-Archive -Path trivy.zip -DestinationPath trivy_bin -Force
 
       - name: Run Trivy filesystem scan
@@ -87,6 +84,8 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: ${{ github.workspace }}\trivy-fs.json
           scan-type: Trivy Scan
+          product-name: MiamiOnline
+          product-type-name: Educational
 
   # ---------- 3. SCA (Анализ Docker-образа) ----------
   sca-container:
@@ -101,7 +100,7 @@ jobs:
 
       - name: Download and Extract Trivy
         run: |
-          Invoke-WebRequest -Uri https://github.com/aquasecurity/trivy/releases/download/v0.58.0/trivy_0.58.0_Windows-64bit.zip -OutFile trivy.zip
+          Invoke-WebRequest -Uri https://github.com/aquasecurity/trivy/releases/download/v0.69.3/trivy_0.69.3_windows-64bit.zip -OutFile trivy.zip
           Expand-Archive -Path trivy.zip -DestinationPath trivy_bin -Force
 
       - name: Run Trivy image scan
@@ -116,6 +115,8 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: ${{ github.workspace }}\trivy-image.json
           scan-type: Trivy Scan
+          product-name: MiamiOnline
+          product-type-name: Educational
 
   # ---------- 4. DAST (Анализ работающего приложения) ----------
   dast:
@@ -147,6 +148,8 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: report_json.json
           scan-type: ZAP Scan
+          product-name: MiamiOnline
+          product-type-name: Educational
 
       - name: Cleanup containers
         if: always()
