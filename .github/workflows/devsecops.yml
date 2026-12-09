@@ -45,8 +45,8 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: ${{ github.workspace }}\semgrep.json
           scan-type: Semgrep JSON Report
+          product-type-name: MyOrganization
           product-name: MiamiOnline
-          product-type-name: Educational
 
   # ---------- 2. SCA (Анализ зависимостей) ----------
   sca-dependencies:
@@ -57,7 +57,6 @@ jobs:
 
       - name: Download and Extract Trivy
         run: |
-          Write-Host "Скачиваем Trivy v0.69.3..."
           Invoke-WebRequest -Uri https://github.com/aquasecurity/trivy/releases/download/v0.69.3/trivy_0.69.3_windows-64bit.zip -OutFile trivy.zip
           Expand-Archive -Path trivy.zip -DestinationPath trivy_bin -Force
 
@@ -84,8 +83,8 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: ${{ github.workspace }}\trivy-fs.json
           scan-type: Trivy Scan
+          product-type-name: MyOrganization
           product-name: MiamiOnline
-          product-type-name: Educational
 
   # ---------- 3. SCA (Анализ Docker-образа) ----------
   sca-container:
@@ -115,8 +114,8 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: ${{ github.workspace }}\trivy-image.json
           scan-type: Trivy Scan
+          product-type-name: MyOrganization
           product-name: MiamiOnline
-          product-type-name: Educational
 
   # ---------- 4. DAST (Анализ работающего приложения) ----------
   dast:
@@ -148,8 +147,8 @@ jobs:
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
           file: report_json.json
           scan-type: ZAP Scan
+          product-type-name: MyOrganization
           product-name: MiamiOnline
-          product-type-name: Educational
 
       - name: Cleanup containers
         if: always()
