@@ -27,14 +27,20 @@ jobs:
         run: pip install semgrep
 
       - name: Run Semgrep
-        # Меняем формат на JSON и добавляем --verbose для диагностики
-        run: semgrep scan --config auto --json --verbose --output "${{ github.workspace }}/semgrep.json" .
+        run: |
+          semgrep scan --config auto --json --verbose --output "${{ github.workspace }}/semgrep.json" .
         continue-on-error: true
 
       - name: Debug - Check Semgrep file
         run: |
-          echo "Проверяем наличие файла:"
-          Get-Item "${{ github.workspace }}/semgrep.json" | Select-Object Name, Length
+          $file = "${{ github.workspace }}\semgrep.json"
+          if (Test-Path $file) {
+            $item = Get-Item $file
+            Write-Host "Файл найден. Размер: $($item.Length) байт"
+          } else {
+            Write-Host "Файл не найден!"
+            exit 1
+          }
 
       - name: Import into DefectDojo
         if: always()
@@ -52,22 +58,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Trivy filesystem scan
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          scan-type: fs
-          scan-ref: .
-          format: json
-          # Указываем абсолютный путь для сохранения отчета
-          output: ${{ github.workspace }}/trivy-fs.json
-          severity: CRITICAL,HIGH
-          exit-code: '0'
-          debug: true
+      - name: Install Trivy via Chocolatey
+        run: choco install trivy -y
+
+      - name: Run Trivy filesystem scan
+        run: |
+          trivy fs --format json --output "${{ github.workspace }}/trivy-fs.json" --severity CRITICAL,HIGH --exit-code 0 .
 
       - name: Debug - Check Trivy file
         run: |
-          echo "Проверяем наличие файла:"
-          Get-Item "${{ github.workspace }}/trivy-fs.json" | Select-Object Name, Length
+          $file = "${{ github.workspace }}\trivy-fs.json"
+          if (Test-Path $file) {
+            $item = Get-Item $file
+            Write-Host "Файл найден. Размер: $($item.Length) байт"
+          } else {
+            Write-Host "Файл не найден!"
+            exit 1
+          }
 
       - name: Import into DefectDojo
         if: always()
@@ -89,14 +96,12 @@ jobs:
       - name: Build Docker image
         run: docker build -t miamionline:${{ github.sha }} .
 
-      - name: Trivy image scan
-        uses: aquasecurity/trivy-action@v0.36.0
-        with:
-          image-ref: miamionline:${{ github.sha }}
-          format: json
-          output: ${{ github.workspace }}/trivy-image.json
-          severity: CRITICAL,HIGH
-          exit-code: '0'
+      - name: Install Trivy via Chocolatey
+        run: choco install trivy -y
+
+      - name: Run Trivy image scan
+        run: |
+          trivy image --format json --output "${{ github.workspace }}/trivy-image.json" --severity CRITICAL,HIGH --exit-code 0 miamionline:${{ github.sha }}
 
       - name: Import into DefectDojo
         if: always()
