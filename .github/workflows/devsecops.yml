@@ -95,7 +95,8 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Build Docker image
-        run: docker build -t miamionline:${{ github.sha }} .
+        # Указываем путь к Dockerfile внутри папки messenger
+        run: docker build -t miamionline:${{ github.sha }} -f messenger/Dockerfile messenger
 
       - name: Download and Extract Trivy
         run: |
