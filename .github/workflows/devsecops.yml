@@ -117,7 +117,7 @@ jobs:
           product-type-name: MyOrganization
           product-name: MiamiOnline
 
-  # ---------- 4. DAST (Анализ работающего приложения) ----------
+   # ---------- 4. DAST (Анализ работающего приложения) ----------
   dast:
     name: DAST (OWASP ZAP)
     runs-on: self-hosted
@@ -134,8 +134,8 @@ jobs:
 
       - name: ZAP Baseline Scan (Direct Docker Run)
         run: |
-          # Запускаем официальный образ ZAP, монтируем текущую папку для отчета и указываем цель
-          docker run --rm -v "${PWD}:/zap/wrk/:rw" -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://host.docker.internal:8000 -J report_json.json -r report_html.html
+          # Добавлен флаг -u root и явные пути для сохранения
+          docker run --rm -u root -v "${{ github.workspace }}:/zap/wrk/:rw" -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://host.docker.internal:8000 -J /zap/wrk/report_json.json -r /zap/wrk/report_html.html
         continue-on-error: true
 
       - name: Debug - Check ZAP report
@@ -143,7 +143,7 @@ jobs:
           $file = "${{ github.workspace }}\report_json.json"
           if (Test-Path $file) {
             $item = Get-Item $file
-            Write-Host "Файл найден. Размер: $($item.Length) байт"
+            Write-Host "Файл найден! Размер: $($item.Length) байт"
           } else {
             Write-Host "Файл не найден!"
             exit 1
