@@ -128,15 +128,12 @@ jobs:
       - name: Start application with Redis and Postgres
         run: |
           docker network create ci-network
-          # Запускаем Redis
           docker run -d --name ci-redis --network ci-network redis:7-alpine
-          # Запускаем БД
           docker run -d --name ci-db --network ci-network -e POSTGRES_PASSWORD=postgres -e POSTGRES_USER=postgres -e POSTGRES_DB=postgres postgres:15-alpine
           
           Write-Host "Ждем запуска базы данных (5 секунд)..."
           Start-Sleep -Seconds 5
           
-          # Запускаем приложение (без проброса портов, чтобы не было конфликтов)
           docker run -d --name ci-app --network ci-network -e REDIS_HOST=ci-redis -e REDIS_PORT=6379 -e DB_HOST=ci-db -e DB_NAME=postgres -e DB_USER=postgres -e DB_PASSWORD=postgres miamionline:${{ github.sha }}
           Start-Sleep -Seconds 15
 
@@ -147,8 +144,8 @@ jobs:
 
       - name: ZAP Baseline Scan (Direct Docker Run)
         run: |
-          # Исправлены пути для сохранения отчетов
-          docker run --rm -u root --network ci-network -v "${{ github.workspace }}:/zap/wrk/:rw" -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://ci-app:8000 -J report_json.json -r report_html.html
+          # Используем флаг -x для генерации XML отчета (вместо -J JSON)
+          docker run --rm -u root --network ci-network -v "${{ github.workspace }}:/zap/wrk/:rw" -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://ci-app:8000 -x report_xml.xml -r report_html.html
         continue-on-error: true
 
       - name: Import into DefectDojo
@@ -157,7 +154,7 @@ jobs:
         with:
           defectdojo-url: ${{ secrets.DEFECTDOJO_URL }}
           api-token: ${{ secrets.DEFECTDOJO_API_TOKEN }}
-          file: ${{ github.workspace }}\report_json.json
+          file: ${{ github.workspace }}\report_xml.xml
           scan-type: ZAP Scan
           product-type-name: MyOrganization
           product-name: MiamiOnline
