@@ -136,7 +136,7 @@ jobs:
           Write-Host "Ждем запуска базы данных (5 секунд)..."
           Start-Sleep -Seconds 5
           
-          # Запускаем приложение БЕЗ флага -p 8000:8000 (оно нам не нужно)
+          # Запускаем приложение (без проброса портов, чтобы не было конфликтов)
           docker run -d --name ci-app --network ci-network -e REDIS_HOST=ci-redis -e REDIS_PORT=6379 -e DB_HOST=ci-db -e DB_NAME=postgres -e DB_USER=postgres -e DB_PASSWORD=postgres miamionline:${{ github.sha }}
           Start-Sleep -Seconds 15
 
@@ -147,8 +147,8 @@ jobs:
 
       - name: ZAP Baseline Scan (Direct Docker Run)
         run: |
-          # ZAP запускается в той же сети и стучится по внутреннему имени ci-app
-          docker run --rm -u root --network ci-network -v "${{ github.workspace }}:/zap/wrk/:rw" -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://ci-app:8000 -J /zap/wrk/report_json.json -r /zap/wrk/report_html.html
+          # Исправлены пути для сохранения отчетов
+          docker run --rm -u root --network ci-network -v "${{ github.workspace }}:/zap/wrk/:rw" -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://ci-app:8000 -J report_json.json -r report_html.html
         continue-on-error: true
 
       - name: Import into DefectDojo
